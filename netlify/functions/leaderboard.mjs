@@ -23,6 +23,30 @@ async function handle(req) {
   const store = getStore("wavebound-leaderboard");
   const url = new URL(req.url);
 
+  // ---- cloud save (same endpoint, so no extra file is needed) ----
+  if (url.searchParams.has("save")) {
+    const saves = getStore("wavebound-saves");
+    const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
+    if (req.method === "GET") {
+      const code = (url.searchParams.get("save") || "").toUpperCase();
+      if (!CODE.test(code)) return json({ error: "bad code" }, 400);
+      const sv = await saves.get(code, { type: "json" });
+      return sv ? json(sv) : json({ error: "not found" }, 404);
+    }
+    if (req.method === "POST") {
+      let b;
+      try { b = await req.json(); } catch { return json({ error: "bad json" }, 400); }
+      const code = String(b.code || "").toUpperCase(), t = Number(b.t) || 0;
+      if (!CODE.test(code) || !b.data || typeof b.data !== "object") return json({ error: "bad save" }, 400);
+      if (JSON.stringify(b.data).length > 60000) return json({ error: "save too big" }, 413);
+      const cur = await saves.get(code, { type: "json" });
+      if (b.create && cur) return json({ error: "code taken" }, 409);
+      if (cur && cur.t > t) return json({ stale: true, save: cur });
+      await saves.setJSON(code, { t, data: b.data });
+      return json({ ok: true });
+    }
+  }
+
   if (req.method === "GET") {
     const d = DIFFS.includes(url.searchParams.get("diff")) ? url.searchParams.get("diff") : "normal";
     const list = (await store.get(d, { type: "json" })) || [];
@@ -53,3 +77,4 @@ async function handle(req) {
 }
 
 export const config = { path: "/api/leaderboard" };
+
