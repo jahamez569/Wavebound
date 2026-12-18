@@ -2,7 +2,7 @@
 import { getStore } from "@netlify/blobs";
 
 const DIFFS = ["normal", "hard", "nightmare"];
-const HEROES = ["mage", "rogue", "warrior", "body"];
+const HEROES = ["mage", "rogue", "warrior", "jester", "body"];
 const BAD = ["fuck", "shit", "bitch", "cunt", "dick", "nigg", "fag", "whore", "slut", "porn", "rape", "nazi", "penis", "vagina"];
 const MAX_KEEP = 100, SHOW = 20;
 
