@@ -1,0 +1,55 @@
+// Wavebound online leaderboard — Netlify Function + Netlify Blobs
+import { getStore } from "@netlify/blobs";
+
+const DIFFS = ["normal", "hard", "nightmare"];
+const HEROES = ["mage", "rogue", "warrior", "body"];
+const BAD = ["fuck", "shit", "bitch", "cunt", "dick", "nigg", "fag", "whore", "slut", "porn", "rape", "nazi", "penis", "vagina"];
+const MAX_KEEP = 100, SHOW = 20;
+
+const cleanName = (n) => {
+  let s = String(n || "").replace(/[^A-Za-z0-9 _-]/g, "").trim().slice(0, 12);
+  if (!s || BAD.some((w) => s.toLowerCase().replace(/[^a-z]/g, "").includes(w))) s = "Player";
+  return s;
+};
+const view = (list, pid) => list.slice(0, SHOW).map(({ name, h, k, w, pid: p }) => ({ name, h, k, w, me: !!pid && p === pid }));
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+
+export default async (req) => {
+  try { return await handle(req); }
+  catch (e) { return json({ error: (e && e.name ? e.name + ": " : "") + (e && e.message ? e.message : String(e)) }, 500); }
+};
+
+async function handle(req) {
+  const store = getStore("wavebound-leaderboard");
+  const url = new URL(req.url);
+
+  if (req.method === "GET") {
+    const d = DIFFS.includes(url.searchParams.get("diff")) ? url.searchParams.get("diff") : "normal";
+    const list = (await store.get(d, { type: "json" })) || [];
+    return json(view(list, url.searchParams.get("pid")));
+  }
+
+  if (req.method === "POST") {
+    let b;
+    try { b = await req.json(); } catch { return json({ error: "bad json" }, 400); }
+    const d = b.diff, h = b.hero, k = Math.floor(Number(b.kills)), w = Math.floor(Number(b.wave));
+    const pid = String(b.pid || "").slice(0, 40);
+    if (!DIFFS.includes(d) || !HEROES.includes(h) || !(k > 0 && k < 5e6) || !(w >= 1 && w < 1000) || !pid) return json({ error: "bad score" }, 400);
+
+    const list = (await store.get(d, { type: "json" })) || [];
+    const i = list.findIndex((e) => e.pid === pid && e.h === h); // one entry per player per hero
+    if (i >= 0) {
+      if (list[i].k >= k) return json(view(list, pid));
+      list.splice(i, 1);
+    }
+    list.push({ name: cleanName(b.name), h, k, w, pid, t: Date.now() });
+    list.sort((a, z) => z.k - a.k);
+    const kept = list.slice(0, MAX_KEEP);
+    await store.setJSON(d, kept);
+    return json(view(kept, pid));
+  }
+
+  return json({ error: "method not allowed" }, 405);
+}
+
+export const config = { path: "/api/leaderboard" };
