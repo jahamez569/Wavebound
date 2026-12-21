@@ -12,6 +12,8 @@ const cleanName = (n) => {
   return s;
 };
 const view = (list, pid) => list.slice(0, SHOW).map(({ name, h, k, w, pid: p }) => ({ name, h, k, w, me: !!pid && p === pid }));
+const HOF_KEEP = 300;
+const hofView = (list, pid) => list.map(({ name, d, h, t, pid: p }) => ({ name, d, h, t, me: !!pid && p === pid }));
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
 export default async (req) => {
@@ -47,6 +49,12 @@ async function handle(req) {
     }
   }
 
+  // ---- Hall of Fame: players who beat the wave 30 boss ----
+  if (url.searchParams.has("hof") && req.method === "GET") {
+    const list = (await store.get("hof", { type: "json" })) || [];
+    return json(hofView(list, url.searchParams.get("pid")));
+  }
+
   if (req.method === "GET") {
     const d = DIFFS.includes(url.searchParams.get("diff")) ? url.searchParams.get("diff") : "normal";
     const list = (await store.get(d, { type: "json" })) || [];
@@ -56,6 +64,17 @@ async function handle(req) {
   if (req.method === "POST") {
     let b;
     try { b = await req.json(); } catch { return json({ error: "bad json" }, 400); }
+    if (b.hof) {
+      const d = b.diff, h = b.hero, t = Math.round(Number(b.time)), pid = String(b.pid || "").slice(0, 40);
+      if (!DIFFS.includes(d) || !HEROES.includes(h) || !(t >= 30 && t < 360000) || !pid) return json({ error: "bad entry" }, 400);
+      const list = (await store.get("hof", { type: "json" })) || [];
+      const i = list.findIndex((e) => e.pid === pid && e.h === h && e.d === d); // one entry per player, hero and difficulty
+      if (i >= 0) { if (list[i].t <= t) return json(hofView(list, pid)); list.splice(i, 1); }
+      list.push({ name: cleanName(b.name), d, h, t, pid, date: Date.now() });
+      const kept = list.slice(-HOF_KEEP);
+      await store.setJSON("hof", kept);
+      return json(hofView(kept, pid));
+    }
     const d = b.diff, h = b.hero, k = Math.floor(Number(b.kills)), w = Math.floor(Number(b.wave));
     const pid = String(b.pid || "").slice(0, 40);
     if (!DIFFS.includes(d) || !HEROES.includes(h) || !(k > 0 && k < 5e6) || !(w >= 1 && w < 1000) || !pid) return json({ error: "bad score" }, 400);
@@ -77,5 +96,4 @@ async function handle(req) {
 }
 
 export const config = { path: "/api/leaderboard" };
-
 
