@@ -20,12 +20,12 @@ export default async (req) => {
 };
 
 async function handle(req) {
-  const store = getStore("wavebound-leaderboard");
+  const store = getStore({ name: "wavebound-leaderboard", consistency: "strong" });
   const url = new URL(req.url);
 
   // ---- cloud save (same endpoint, so no extra file is needed) ----
   if (url.searchParams.has("save")) {
-    const saves = getStore("wavebound-saves");
+    const saves = getStore({ name: "wavebound-saves", consistency: "strong" });
     const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
     if (req.method === "GET") {
       const code = (url.searchParams.get("save") || "").toUpperCase();
@@ -77,4 +77,5 @@ async function handle(req) {
 }
 
 export const config = { path: "/api/leaderboard" };
+
 
